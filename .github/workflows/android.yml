@@ -33,6 +33,9 @@ jobs:
       - run: npm run lint
       - run: npm run typecheck
       - run: npm test
+      # Late-void date logic must hold on both sides of UTC (npm test pins Africa/Harare, UTC+2).
+      - run: TZ=Pacific/Kiritimati npx vitest run test/lateVoids.test.ts
+      - run: TZ=America/Los_Angeles npx vitest run test/lateVoids.test.ts
 
   apk:
     needs: test

@@ -34,7 +34,7 @@
     "android": "expo run:android",
     "ios": "expo run:ios",
     "web": "expo start --web",
-    "test": "vitest run",
+    "test": "TZ=Africa/Harare vitest run",
     "typecheck": "tsc --noEmit && tsc --noEmit -p test",
     "lint": "eslint . --max-warnings 0"
   },

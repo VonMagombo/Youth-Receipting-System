@@ -137,6 +137,20 @@ and are marked "imported" (they carry no device signature).
 - **Monthly:** paid / unpaid list for the month, collection rate, advance payments
   received, members in arrears with amount owed, totals for the year so far.
 - Output: PDF, shared to WhatsApp.
+- **Leadership copy only** (added 2026-12, after the pilot):
+  - a void alert at the top when any receipt in the period was voided, with the count and amount;
+  - a mobile money reconciliation table: each live mobile receipt with its transaction reference,
+    totalled from its own rows, to tick against the EcoCash statement (a missing reference prints
+    as NO REFERENCE in red);
+  - the voided receipts with their reasons and who voided them. A report lists every void made
+    during its period, even for a receipt paid earlier: that money was counted as received in an
+    earlier, possibly signed, report, so the later report marks it "counted in an earlier report"
+    and the alert states how much of the voided money that is. Void dates are the phone's local
+    day;
+  - a sign-off block kept on one page: signature, name and date for **Prepared by** (the
+    collector), **Checked by** (the other collector) and **Approved by** (youth leader or pastor).
+
+  The group copy stays totals only, and does not even carry the styles for these sections.
 
 ## 8. Delivery phases
 
