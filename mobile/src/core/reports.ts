@@ -119,9 +119,10 @@ export function voidedOn(at: string): ISODate {
  * Voids a report must show: receipts paid in the period that are voided, and receipts paid
  * earlier but voided during the period. The second kind is the dangerous one: an earlier report
  * already counted that money as received and may be signed off, so the void is the only place
- * the missing money becomes visible. `inPeriod` decides membership for a calendar date.
+ * the missing money becomes visible. `inPeriod` decides membership for a calendar date;
+ * `beforePeriod` marks the earlier kind (a receipt dated after the period is not "earlier").
  */
-function voidLines(ps: ReportPayment[], inPeriod: (d: ISODate) => boolean): VoidedLine[] {
+function voidLines(ps: ReportPayment[], inPeriod: (d: ISODate) => boolean, beforePeriod: (d: ISODate) => boolean): VoidedLine[] {
   return ps
     .filter((p): p is VoidedPayment => p.voided !== null && !p.imported && (inPeriod(p.paidOn) || inPeriod(voidedOn(p.voided.at))))
     .map((p) => ({
@@ -130,7 +131,7 @@ function voidLines(ps: ReportPayment[], inPeriod: (d: ISODate) => boolean): Void
       reason: p.voided.reason,
       by: p.voided.by,
       paidOn: p.paidOn,
-      fromEarlierPeriod: !inPeriod(p.paidOn),
+      fromEarlierPeriod: beforePeriod(p.paidOn),
     }))
     .sort((a, b) => Number(b.fromEarlierPeriod) - Number(a.fromEarlierPeriod) || a.receiptNo.localeCompare(b.receiptNo));
 }
@@ -159,7 +160,7 @@ export function weeklyReport(from: ISODate, to: ISODate, payments: ReportPayment
     byCollector: collectors.map((name) => ({ name, totals: totals(inRange.filter((p) => p.collectedBy === name)) })),
     byDay: days.map((date) => ({ date, total: totals(inRange.filter((p) => p.paidOn === date)).total })),
     mobilePayments: mobileLines(inRange),
-    voided: voidLines(payments, (d) => d >= from && d <= to),
+    voided: voidLines(payments, (d) => d >= from && d <= to, (d) => d < from),
     ranges: receiptRanges(inRange.map((p) => p.receiptNo)),
     membersPaying: new Set(inRange.filter((p) => !p.voided).map((p) => p.memberId)).size,
   };
@@ -238,6 +239,6 @@ export function monthlyReport(
       .sort((a, b) => a.name.localeCompare(b.name)),
     ranges: receiptRanges(receivedPs.map((p) => p.receiptNo)),
     mobilePayments: mobileLines(receivedPs),
-    voided: voidLines(payments, (d) => monthOfDate(d) === month),
+    voided: voidLines(payments, (d) => monthOfDate(d) === month, (d) => monthOfDate(d) < month),
   };
 }

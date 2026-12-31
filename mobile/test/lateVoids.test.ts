@@ -47,7 +47,20 @@ describe('a receipt voided in a later week', () => {
     const h = weeklyReportHtml(w, 'leadership', LOGO, 'now');
     expect(h).toContain('ATTENTION: 1 RECEIPT VOIDED ($3.00)');
     expect(h).toContain('1 of these was paid before this period ($3.00).');
-    expect(h).toContain('Paid 6 Mar 2026, counted in an earlier report');
+    expect(h).toContain('Paid 6 Mar 2026, may be counted in an earlier report');
+  });
+
+  it('does not call a receipt dated after the period "earlier"', async () => {
+    const t = await setup(local(2026, 3, 11));
+    // Dated the following week (a back-dated void of a forward-dated receipt): not counted by any earlier report.
+    const p = await t.repo.recordPayment({ memberId: t.member.id, amountUsd: 1, method: 'cash', mobileRef: null, months: ['2026-01'], paidOn: '2026-03-20' }, t.signer);
+    await t.repo.voidPayment(p.id, 'Wrong date entered', 'Treasurer');
+    const d = await t.repo.reportData('2026-03-09', '2026-03-15');
+    const w = weeklyReport('2026-03-09', '2026-03-15', d.payments);
+    expect(w.voided).toMatchObject([{ receiptNo: 'T-2026-00001', paidOn: '2026-03-20', fromEarlierPeriod: false }]);
+    expect(weeklyReportHtml(w, 'leadership', LOGO, 'now')).not.toContain('earlier report');
+    const mr = monthlyReport('2026-03', d.members, d.payments, d.exempt);
+    expect(mr.voided).toMatchObject([{ fromEarlierPeriod: false }]);
   });
 
   it('still shows in the week it was paid when that report is printed again', async () => {
@@ -82,7 +95,7 @@ describe('a receipt voided after the month end', () => {
     const mr = monthlyReport('2026-03', march.members, march.payments, march.exempt);
     expect(mr.voided).toMatchObject([{ receiptNo: 'T-2026-00001', paidOn: '2026-02-27', fromEarlierPeriod: true }]);
     expect(mr.received.total).toBe(0);
-    expect(monthlyReportHtml(mr, 'leadership', LOGO, 'now')).toContain('Paid 27 Feb 2026, counted in an earlier report');
+    expect(monthlyReportHtml(mr, 'leadership', LOGO, 'now')).toContain('Paid 27 Feb 2026, may be counted in an earlier report');
 
     const feb = await t.repo.reportData('2026-01-01', '2026-02-31');
     expect(monthlyReport('2026-02', feb.members, feb.payments, feb.exempt).voided).toMatchObject([{ fromEarlierPeriod: false }]);

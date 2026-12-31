@@ -74,7 +74,7 @@ function voidedTable(voided: VoidedLine[]) {
           .map(
             (v) =>
               `<tr><td>${esc(v.receiptNo)}${
-                v.fromEarlierPeriod ? `<div class="warn small-note">Paid ${esc(dateLabel(v.paidOn))}, counted in an earlier report</div>` : ''
+                v.fromEarlierPeriod ? `<div class="warn small-note">Paid ${esc(dateLabel(v.paidOn))}, may be counted in an earlier report</div>` : ''
               }</td><td class="num">${usd(v.amountUsd)}</td><td>${esc(v.reason)}</td><td>${esc(v.by)}</td></tr>`,
           )
           .join('')}</table>`
@@ -89,7 +89,7 @@ function voidAlertBox(voided: VoidedLine[]) {
   const earlierNote = earlier.length
     ? `<div class="void-note"><b>${earlier.length} of these ${earlier.length === 1 ? 'was' : 'were'} paid before this period (${usd(
         earlier.reduce((a, v) => a + v.amountUsd, 0),
-      )}).</b> An earlier report counted that money as received, so it has left the books since that report, which may already be signed off.</div>`
+      )}).</b> An earlier report may have counted that money as received; if so, it has left the books since that report, which may already be signed off.</div>`
     : '';
   return `<div class="void-alert">
     <div class="void-title">ATTENTION: ${voided.length} ${voided.length === 1 ? 'RECEIPT' : 'RECEIPTS'} VOIDED (${usd(totalVoided)})</div>
