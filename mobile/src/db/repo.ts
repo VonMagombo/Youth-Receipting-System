@@ -1,7 +1,7 @@
 import { IMPORT_PREFIX } from '../core/config';
 import { ExistingMember, ImportPlan, ImportState, rowFingerprint } from '../core/importer';
 import { allocateMonths, checkPayment, standing } from '../core/ledger';
-import { currentMonth, isMonth, ISODate, Month, todayLocal } from '../core/months';
+import { addDays, currentMonth, isMonth, ISODate, Month, todayLocal } from '../core/months';
 import type { ReportMember, ReportPayment } from '../core/reports';
 import type { PayMethod, ReceiptClaim } from '../core/signing';
 import { effectiveVerifyUrl, parseVerifyUrl, VERIFY_URL_ERROR } from '../core/verifyUrl';
@@ -374,6 +374,21 @@ export class Repo {
     return (await this.db.all<PaymentRow>(`${PAYMENT_SELECT} WHERE p.paid_on BETWEEN ? AND ? ORDER BY p.paid_on, p.receipt_no`, [from, to])).map(toPayment);
   }
 
+  /**
+   * Payments paid in [from, to] plus payments paid earlier that were voided in [from, to], so a
+   * report can show a late void of money an earlier report already counted. Void times are UTC
+   * instants and `from`/`to` are local dates, so the SQL bound is widened by a day on each side and
+   * `reports.ts` makes the exact local-date decision.
+   */
+  async paymentsForReport(from: ISODate, to: ISODate): Promise<Payment[]> {
+    return (
+      await this.db.all<PaymentRow>(
+        `${PAYMENT_SELECT} WHERE p.paid_on BETWEEN ? AND ? OR (v.created_at >= ? AND v.created_at < ?) ORDER BY p.paid_on, p.receipt_no`,
+        [from, to, addDays(from, -1), addDays(to, 2)],
+      )
+    ).map(toPayment);
+  }
+
   async recentPayments(limit = 30): Promise<Payment[]> {
     return (await this.db.all<PaymentRow>(`${PAYMENT_SELECT} ORDER BY p.created_at DESC LIMIT ?`, [limit])).map(toPayment);
   }
@@ -473,7 +488,7 @@ export class Repo {
   async reportData(from: ISODate, to: ISODate) {
     const [members, payments, covered, exRows] = await Promise.all([
       this.listMembers(),
-      this.paymentsBetween(from, to),
+      this.paymentsForReport(from, to),
       this.coveredMap(),
       this.db.all<{ member_id: string; month: string }>(`SELECT member_id, month FROM exemptions`),
     ]);
@@ -490,6 +505,7 @@ export class Repo {
       memberName: p.memberName,
       amountUsd: p.amountUsd,
       method: p.method,
+      mobileRef: p.mobileRef,
       paidOn: p.paidOn,
       collectedBy: p.collectedBy,
       months: p.months,

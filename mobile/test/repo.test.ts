@@ -135,4 +135,23 @@ describe('Repo', () => {
     expect(mr).toMatchObject({ activeMembers: 2, coveredForMonth: 1, advanceReceived: 2, arrearsCleared: 2, totalArrears: 3 });
     expect(mr.arrears[0]).toMatchObject({ name: 'Rudo Banda', monthsOwed: 3, oldest: '2026-01' });
   });
+
+  it('carries the mobile money reference from the database into the reconciliation list', async () => {
+    const a = await ctx.repo.addMember({ fullName: 'Tendai Moyo', phone: null, startMonth: '2026-01' }, 'T');
+    const b = await ctx.repo.addMember({ fullName: 'Rudo Banda', phone: null, startMonth: '2026-01' }, 'T');
+    await ctx.repo.recordPayment({ memberId: a.id, amountUsd: 2, method: 'mobile', mobileRef: '  MP260315.0930.Z9  ', months: ['2026-01', '2026-02'] }, ctx.signer);
+    const voided = await ctx.repo.recordPayment({ memberId: b.id, amountUsd: 1, method: 'mobile', mobileRef: 'GONE', months: ['2026-01'] }, ctx.signer);
+    await ctx.repo.voidPayment(voided.id, 'Duplicate', 'Treasurer');
+    await ctx.repo.recordPayment({ memberId: b.id, amountUsd: 1, method: 'cash', mobileRef: null, months: ['2026-01'] }, ctx.signer);
+
+    const data = await ctx.repo.reportData('2026-03-01', '2026-03-31');
+    const w = weeklyReport('2026-03-09', '2026-03-15', data.payments);
+    expect(w.mobilePayments).toEqual([
+      { receiptNo: 'T-2026-00001', paidOn: '2026-03-15', memberName: 'Tendai Moyo', amountUsd: 2, mobileRef: 'MP260315.0930.Z9', collectedBy: 'Treasurer' },
+    ]);
+    expect(w.totals.mobile).toBe(2);
+    const mr = monthlyReport('2026-03', data.members, data.payments, data.exempt);
+    expect(mr.mobilePayments).toEqual(w.mobilePayments);
+    expect(mr.voided).toEqual([{ receiptNo: 'T-2026-00002', amountUsd: 1, reason: 'Duplicate', by: 'Treasurer', paidOn: '2026-03-15', fromEarlierPeriod: false }]);
+  });
 });

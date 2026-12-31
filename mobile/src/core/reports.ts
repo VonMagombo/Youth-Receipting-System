@@ -1,5 +1,5 @@
 import { standing } from './ledger';
-import { ISODate, Month, monthOfDate } from './months';
+import { ISODate, Month, monthOfDate, toISODate } from './months';
 import type { PayMethod } from './signing';
 
 export interface ReportPayment {
@@ -9,6 +9,7 @@ export interface ReportPayment {
   memberName: string;
   amountUsd: number;
   method: PayMethod;
+  mobileRef: string | null;
   paidOn: ISODate;
   collectedBy: string;
   months: Month[];
@@ -68,18 +69,86 @@ export function receiptRanges(receiptNos: string[]): ReceiptRange[] {
     });
 }
 
+/** One line of the mobile money reconciliation: what the leader ticks against the EcoCash statement. */
+export interface MobileLine {
+  receiptNo: string;
+  paidOn: ISODate;
+  memberName: string;
+  amountUsd: number;
+  /**
+   * Null when no reference was recorded. New payments always have one (the app requires it);
+   * paper-book imports may not, but those are left out of these reports. The report flags a null
+   * as NO REFERENCE rather than hiding it.
+   */
+  mobileRef: string | null;
+  collectedBy: string;
+}
+
+export interface VoidedLine {
+  receiptNo: string;
+  amountUsd: number;
+  reason: string;
+  by: string;
+  paidOn: ISODate;
+  /** Paid before this period (so an earlier report counted it) and voided during this one. */
+  fromEarlierPeriod: boolean;
+}
+
+/** Live mobile money receipts. Voided ones are excluded, matching `Totals.mobile`. */
+function mobileLines(ps: ReportPayment[]): MobileLine[] {
+  return ps
+    .filter((p) => !p.voided && p.method === 'mobile')
+    .map((p) => ({
+      receiptNo: p.receiptNo,
+      paidOn: p.paidOn,
+      memberName: p.memberName,
+      amountUsd: p.amountUsd,
+      mobileRef: p.mobileRef,
+      collectedBy: p.collectedBy,
+    }));
+}
+
+type VoidedPayment = ReportPayment & { voided: NonNullable<ReportPayment['voided']> };
+
+/** The local calendar day a void was made. `at` is stored as a UTC instant. */
+export function voidedOn(at: string): ISODate {
+  return toISODate(new Date(at));
+}
+
+/**
+ * Voids a report must show: receipts paid in the period that are voided, and receipts paid
+ * earlier but voided during the period. The second kind is the dangerous one: an earlier report
+ * already counted that money as received and may be signed off, so the void is the only place
+ * the missing money becomes visible. `inPeriod` decides membership for a calendar date;
+ * `beforePeriod` marks the earlier kind (a receipt dated after the period is not "earlier").
+ */
+function voidLines(ps: ReportPayment[], inPeriod: (d: ISODate) => boolean, beforePeriod: (d: ISODate) => boolean): VoidedLine[] {
+  return ps
+    .filter((p): p is VoidedPayment => p.voided !== null && !p.imported && (inPeriod(p.paidOn) || inPeriod(voidedOn(p.voided.at))))
+    .map((p) => ({
+      receiptNo: p.receiptNo,
+      amountUsd: p.amountUsd,
+      reason: p.voided.reason,
+      by: p.voided.by,
+      paidOn: p.paidOn,
+      fromEarlierPeriod: beforePeriod(p.paidOn),
+    }))
+    .sort((a, b) => Number(b.fromEarlierPeriod) - Number(a.fromEarlierPeriod) || a.receiptNo.localeCompare(b.receiptNo));
+}
+
 export interface WeeklyReport {
   from: ISODate;
   to: ISODate;
   totals: Totals;
   byCollector: { name: string; totals: Totals }[];
   byDay: { date: ISODate; total: number }[];
-  voided: { receiptNo: string; amountUsd: number; reason: string; by: string }[];
+  mobilePayments: MobileLine[];
+  voided: VoidedLine[];
   ranges: ReceiptRange[];
   membersPaying: number;
 }
 
-/** `payments` = everything with paidOn in [from, to], voided included. */
+/** `payments` = everything with paidOn in [from, to], plus anything voided in [from, to] (see `Repo.reportData`). */
 export function weeklyReport(from: ISODate, to: ISODate, payments: ReportPayment[]): WeeklyReport {
   const inRange = payments.filter((p) => p.paidOn >= from && p.paidOn <= to && !p.imported);
   const collectors = [...new Set(inRange.map((p) => p.collectedBy))].sort();
@@ -90,9 +159,8 @@ export function weeklyReport(from: ISODate, to: ISODate, payments: ReportPayment
     totals: totals(inRange),
     byCollector: collectors.map((name) => ({ name, totals: totals(inRange.filter((p) => p.collectedBy === name)) })),
     byDay: days.map((date) => ({ date, total: totals(inRange.filter((p) => p.paidOn === date)).total })),
-    voided: inRange
-      .filter((p) => p.voided)
-      .map((p) => ({ receiptNo: p.receiptNo, amountUsd: p.amountUsd, reason: p.voided!.reason, by: p.voided!.by })),
+    mobilePayments: mobileLines(inRange),
+    voided: voidLines(payments, (d) => d >= from && d <= to, (d) => d < from),
     ranges: receiptRanges(inRange.map((p) => p.receiptNo)),
     membersPaying: new Set(inRange.filter((p) => !p.voided).map((p) => p.memberId)).size,
   };
@@ -125,7 +193,8 @@ export interface MonthlyReport {
   yearToDate: Totals;
   unpaidThisMonth: { memberNo: string; name: string }[];
   ranges: ReceiptRange[];
-  voidedCount: number;
+  mobilePayments: MobileLine[];
+  voided: VoidedLine[];
 }
 
 export function monthlyReport(
@@ -169,6 +238,7 @@ export function monthlyReport(
       .map((m) => ({ memberNo: m.memberNo, name: m.fullName }))
       .sort((a, b) => a.name.localeCompare(b.name)),
     ranges: receiptRanges(receivedPs.map((p) => p.receiptNo)),
-    voidedCount: receivedPs.filter((p) => p.voided).length,
+    mobilePayments: mobileLines(receivedPs),
+    voided: voidLines(payments, (d) => monthOfDate(d) === month, (d) => monthOfDate(d) < month),
   };
 }

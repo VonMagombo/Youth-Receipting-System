@@ -27,6 +27,7 @@ workflow (same signing key).
 | Fix a mistake | Open the receipt → Void (with reason) → issue a new one |
 | Hardship | Member → Exempt a month (reason + who approved) |
 | Weekly / monthly report | Reports → Weekly/Monthly → Youth group (totals) or Leadership (names) → Share PDF |
+| Month-end check | Leadership report → tick each line of **Mobile Money Reconciliation** against the EcoCash statement, read every **Voided receipt** reason (one marked *counted in an earlier report* was paid in an earlier period and voided in this one, so money already reported has gone), then the three sign the **Sign-off** block (prepared, checked, approved) |
 | Backup | Excel → Export to Excel, or **Back up now** on the home screen. The home screen asks for a backup as soon as there is data that was never backed up, and again once any change has gone 7 days without one (red after 14). After the share sheet closes, the app asks whether the file was really saved or sent; only **Yes** counts. Send the file to the church Google Drive or email |
 
 ## Development
